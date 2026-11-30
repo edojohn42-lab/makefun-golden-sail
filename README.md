@@ -12,7 +12,7 @@ on her heels, and three legs of hostile water between her and home.
 
 Your brig leaves the south-west roads laden with **40 bars of gold** —
 and Banda Neira lies three legs to the north-east. A storm is coming
-behind you: five and a half minutes of sky, counted down on the clock
+behind you: six minutes of sky, counted down on the clock
 at the top of the screen. The nearer the storm, the richer every point
 (Calm ×1, Fresh ×2, Rolling ×4, On the rail ×8) — if it catches you,
 the run is over.
@@ -30,15 +30,15 @@ the run is over.
   on the water — *PORT ARC · READY*. Lanun Raiders and a VOC Galley
   hunt you between the islands (Nutmeg Isle, Clove Rock, Kraken Rock
   and their neighbours — this chart's own names). Sink them, or pay
-  them off: bribery costs 6 bars, extra cannon cost 4, and jettisoning
-  3 bars makes her lighter and quicker on her heel.
+  them off: bribery costs 7 bars, extra cannon cost 5, and jettisoning
+  2 bars makes her lighter and quicker on her heel.
 - **Reefs and roadsteads:** strike a reef and the hull opens — water in
   the bilge, pumps racing. Two trade posts divide the run; each offers
   one of three refits (New Cannons, Extra Sail, Patch & Pump) priced
   not in gold but in **seconds of storm clock**.
 - **Six orders, six kinds of challenge:** the ship's orders panel tags
   each mission by its kind — VOYAGE (reach Banda Neira), CARGO (deliver
-  30+ bars intact), COMBAT (sink 2 ships), PARLEY (bribe 1 enemy into
+  30+ bars intact), COMBAT (sink 5 ships), PARLEY (bribe 1 enemy into
   retreat), SAILING (make 10 clean tacks), TRADE (call at both trade
   posts) — each with a live counter, and the final grade is counted
   from the orders you met. Daeng Mappa the helmsman calls the weather
@@ -49,7 +49,7 @@ the run is over.
 ## Controls
 
 - **A / D** helm — **W / S** sail — **Q / E** fire port / starboard
-- **G** jettison 3 gold — **C** buy a cannon (−4 gold) — **B** bribe (−6 gold)
+- **G** jettison 2 gold — **C** buy a cannon (−5 gold) — **B** bribe (−7 gold)
 - **1 / 2 / 3** choose a refit at a trade post — **R** sail again
 - The crew steppers, decision buttons and sail slider also answer the mouse.
 

@@ -19,11 +19,15 @@ import {
 import { WAYPOINTS, HOME } from './world.js';
 
 // Where each leg's trouble waits. Spawned as the leg begins, far enough
-// ahead to be a sail on the horizon before it is a fight.
+// ahead to be a sail on the horizon before it is a fight. Seven sails in
+// all — two, two, then three on the last leg, where a second Lanun
+// raider waits north of the run home — so the COMBAT order's five
+// sinkings stay earnable even after a parley has bought one away.
 const LEG_SPAWNS = [
   [{ kind: 'lanun', x: 1030, y: 1270 }, { kind: 'voc', x: 1520, y: 740 }],
   [{ kind: 'lanun', x: 1900, y: 990 }, { kind: 'voc', x: 2540, y: 420 }],
-  [{ kind: 'lanun', x: 2640, y: 580 }, { kind: 'voc', x: 3060, y: 540 }],
+  [{ kind: 'lanun', x: 2640, y: 580 }, { kind: 'voc', x: 3060, y: 540 },
+   { kind: 'lanun', x: 2560, y: 300 }],
 ];
 
 export function tierOf(stormLeft) {
@@ -154,7 +158,7 @@ export function missionStates(game) {
   return {
     arrive: arrived,
     gold: arrived && s.gold >= 30,
-    sink: game.sinks >= 2,
+    sink: game.sinks >= 5,
     bribe: game.bribes >= 1,
     tacks: game.tacks >= 10,
     posts: game.docks >= 2,
@@ -171,7 +175,7 @@ export function missionProgress(game) {
   const counters = {
     arrive: states.arrive ? 'HOME' : `${distanceNm(s.x, s.y, HOME.x, HOME.y).toFixed(1)} NM`,
     gold: `${s.gold}/30`,
-    sink: `${Math.min(game.sinks, 2)}/2`,
+    sink: `${Math.min(game.sinks, 5)}/5`,
     bribe: `${Math.min(game.bribes, 1)}/1`,
     tacks: `${Math.min(game.tacks, 10)}/10`,
     posts: `${Math.min(game.docks, 2)}/2`,
@@ -251,7 +255,7 @@ export function update(game, input, dt) {
   if (input.crewMove) moveCrew(game.crew, input.crewMove.from, input.crewMove.to);
   if (game.mode === 'sail') {
     if (input.jettison && ship.gold > 0) {
-      const n = Math.min(3, ship.gold);
+      const n = Math.min(COSTS.jettison, ship.gold);
       ship.gold -= n;
       popup(game, ship.x, ship.y - 44, `JETTISONED ${n} BARS`, '#f6ecd2');
       game.sfx.push('splash');
@@ -260,7 +264,7 @@ export function update(game, input, dt) {
     if (input.buyCannon && ship.gold >= COSTS.cannon && ship.gunsPerSide < 8) {
       ship.gold -= COSTS.cannon;
       ship.gunsPerSide += 1;
-      popup(game, ship.x, ship.y - 44, 'NEW CANNON −4 GOLD', '#f6ecd2');
+      popup(game, ship.x, ship.y - 44, `NEW CANNON −${COSTS.cannon} GOLD`, '#f6ecd2');
       game.sfx.push('perk');
     }
     if (input.bribe && ship.gold >= COSTS.bribe) {
@@ -269,7 +273,7 @@ export function update(game, input, dt) {
         ship.gold -= COSTS.bribe;
         near.enemy.state = 'flee';
         game.bribes += 1;
-        popup(game, near.enemy.x, near.enemy.y - 30, 'BRIBE ACCEPTED −6 GOLD', '#f6ecd2');
+        popup(game, near.enemy.x, near.enemy.y - 30, `BRIBE ACCEPTED −${COSTS.bribe} GOLD`, '#f6ecd2');
         game.sfx.push('perk');
       }
     }

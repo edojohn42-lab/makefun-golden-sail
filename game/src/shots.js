@@ -17,6 +17,8 @@ export function stageShot(game, name) {
   if (name === 'cover') {
     // Leg 2, running north-east with a Lanun raider inside the
     // starboard arc, a clean tack just paid out, the wind just veered.
+    // The clock stands full at 6:00 — the six-minute storm is the
+    // first thing the portrait promises.
     game.leg = 1;
     game.docks = 1;
     game.mode = 'sail';
@@ -26,7 +28,7 @@ export function stageShot(game, name) {
     game.crew.sails = 8; game.crew.guns = 8; game.crew.pumps = 7;
     game.crew.alive = 23;
     game.wind.from = -2.35; game.wind.knots = 13;
-    game.stormLeft = 234;
+    game.stormLeft = 360;
     game.score = 8208;
     game.best = 0;
     game.tacks = 6;

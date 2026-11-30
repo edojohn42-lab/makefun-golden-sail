@@ -8,6 +8,7 @@
 
 import {
   PALETTE as C, PERKS, TIERS, WIND_NAMES, WIND_SHORT, COSTS, GOLD_START,
+  STORM_START,
 } from './config.js';
 import { wrapAngle, compassOf, windIndex, inIrons } from './wind.js';
 import { ISLANDS, REEFS, POSTS, HOME, WAYPOINTS, islandRadius } from './world.js';
@@ -786,7 +787,7 @@ function drawStorm(g, game) {
   txt(g, `LEG ${game.leg + 1}/3`, X + 18, Y + 54, F(15), C.cream);
   txt(g, fmtClock(game.stormLeft), X + W - 18, Y + 56, F(46, DISPLAY, 900),
     game.stormLeft < 75 ? '#e56b4e' : C.gold, 'right');
-  bar(g, X + 18, Y + 64, W - 36, 7, 1 - game.stormLeft / 330, C.gold);
+  bar(g, X + 18, Y + 64, W - 36, 7, 1 - game.stormLeft / STORM_START, C.gold);
   const active = tierOf(game.stormLeft).mult;
   TIERS.forEach((t, i) => {
     const tx = X + 14 + i * 99;
@@ -889,7 +890,7 @@ function drawEnemyPanel(g, game) {
   if (near && near.dist < 330) {
     txt(g, 'ENEMY CLOSE', 1256, 622, F(22, DISPLAY, 900), C.red);
     txt(g, 'Q / E  Fire when she crosses your arc', 1256, 648, F(15.5), C.inkSoft);
-    txt(g, 'B  Bribe: −6 gold, and she bears away', 1256, 672, F(15.5), C.inkSoft);
+    txt(g, `B  Bribe: −${COSTS.bribe} gold, and she bears away`, 1256, 672, F(15.5), C.inkSoft);
   } else {
     txt(g, 'The horizon', 1256, 622, F(21, DISPLAY, 900), C.ink);
     txt(g, near ? `${near.enemy.name} · ${distanceNm(game.ship.x, game.ship.y, near.enemy.x, near.enemy.y).toFixed(1)} NM`
@@ -905,12 +906,12 @@ function drawDecisions(g, game) {
   txt(g, 'Decisions', 1256, 732, F(22, DISPLAY, 900), C.ink);
   const near = nearestEnemy(game);
   const rows = [
-    { label: 'JETTISON 3 GOLD', key: 'G', act: 'jettison', ok: ship.gold > 0 },
+    { label: `JETTISON ${COSTS.jettison} GOLD`, key: 'G', act: 'jettison', ok: ship.gold > 0 },
     {
-      label: ship.gunsPerSide >= 8 ? 'CANNONS FULL' : 'BUY CANNON −4 GOLD',
+      label: ship.gunsPerSide >= 8 ? 'CANNONS FULL' : `BUY CANNON −${COSTS.cannon} GOLD`,
       key: 'C', act: 'cannon', ok: ship.gold >= COSTS.cannon && ship.gunsPerSide < 8,
     },
-    { label: 'BRIBE ENEMY −6 GOLD', key: 'B', act: 'bribe', ok: ship.gold >= COSTS.bribe && !!near },
+    { label: `BRIBE ENEMY −${COSTS.bribe} GOLD`, key: 'B', act: 'bribe', ok: ship.gold >= COSTS.bribe && !!near },
   ];
   rows.forEach((r, i) => {
     const y = 746 + i * 48;

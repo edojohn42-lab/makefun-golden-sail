@@ -6,7 +6,7 @@
 export const WORLD = { w: 3300, h: 1950 };
 export const GOLD_START = 40;
 export const CREW_START = 24;
-export const STORM_START = 330; // seconds on the clock when the run begins
+export const STORM_START = 360; // seconds on the clock when the run begins
 export const NM = 260; // world units per nautical mile, for the readouts
 
 export const SHIP = {
@@ -22,7 +22,7 @@ export const SHIP = {
   ballDamage: [9, 14],
 };
 
-export const COSTS = { jettison: 3, cannon: 4, bribe: 6, bribeRange: 350 };
+export const COSTS = { jettison: 2, cannon: 5, bribe: 7, bribeRange: 350 };
 
 // Storm tiers: the closer the storm, the richer every point scored.
 export const TIERS = [
@@ -68,7 +68,7 @@ export const PERKS = [
 export const MISSIONS = [
   { id: 'arrive', tag: 'VOYAGE', text: 'Reach Banda Neira' },
   { id: 'gold', tag: 'CARGO', text: 'Deliver 30+ gold bars intact' },
-  { id: 'sink', tag: 'COMBAT', text: 'Sink 2 enemy ships' },
+  { id: 'sink', tag: 'COMBAT', text: 'Sink 5 enemy ships' },
   { id: 'bribe', tag: 'PARLEY', text: 'Bribe 1 enemy into retreat' },
   { id: 'tacks', tag: 'SAILING', text: 'Make 10 clean tacks' },
   { id: 'posts', tag: 'TRADE', text: 'Call at both trade posts' },
