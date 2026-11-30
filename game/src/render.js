@@ -14,6 +14,7 @@ import { ISLANDS, REEFS, POSTS, HOME, WAYPOINTS, islandRadius } from './world.js
 import { loadFactor, knotsOf } from './sailing.js';
 import { reloadSeconds } from './crew.js';
 import { inArc } from './combat.js';
+import { projectHorizon, HORIZON_RANGE } from './horizon.js';
 import { tierOf, missionProgress, nearestEnemy, distanceNm } from './game.js';
 
 export const VIEW_W = 1600;
@@ -467,80 +468,41 @@ function drawHorizon(g, game) {
   grad.addColorStop(1, '#256b74');
   g.fillStyle = grad;
   g.fillRect(X, Y, W, H);
-  const heading = game.ship.heading;
-  const off = compassOf(heading) * 3;
-  // Two hill ranges sliding against the bearing.
-  for (const [amp, base, col, sp] of [[13, Y + 68, '#6b7a63', 0.7], [10, Y + 76, '#42594a', 1.3]]) {
-    g.fillStyle = col;
-    g.beginPath();
-    g.moveTo(X, Y + H);
-    for (let x = 0; x <= W; x += 22) {
-      const y = base - Math.abs(Math.sin((x + off * sp) * 0.011 + sp * 4)) * amp;
-      g.lineTo(X + x, y);
-    }
-    g.lineTo(X + W, Y + H);
-    g.closePath();
-    g.fill();
-  }
-  // Contacts on the bow's horizon.
   const ship = game.ship;
-  const contacts = [];
-  for (const e of game.enemies) {
-    if (e.state === 'sunk' || e.state === 'gone') continue;
-    contacts.push({ x: e.x, y: e.y, name: e.name, kind: 'enemy' });
-  }
-  const wp = [POSTS[0], POSTS[1], HOME][game.leg];
-  if (wp) contacts.push({ x: wp.x, y: wp.y, name: wp === HOME ? 'BANDA NEIRA' : 'TRADE POST', kind: wp === HOME ? 'home' : 'post' });
-  for (const c of contacts) {
-    const dist = Math.hypot(c.x - ship.x, c.y - ship.y);
-    if (dist > 1700) continue;
-    const rel = wrapAngle(Math.atan2(c.y - ship.y, c.x - ship.x) - heading);
-    if (Math.abs(rel) > 1.05) continue;
-    const sx = X + W / 2 + (rel / 1.05) * (W / 2 - 36);
-    const baseY = Y + H - 24;
-    const h = Math.max(13, Math.min(44, 52 - dist / 34));
-    g.fillStyle = C.ink;
-    g.beginPath();
-    g.moveTo(sx - h * 0.55, baseY);
-    g.lineTo(sx + h * 0.55, baseY);
-    g.lineTo(sx + h * 0.34, baseY - h * 0.22);
-    g.lineTo(sx - h * 0.34, baseY - h * 0.22);
-    g.closePath(); g.fill();
-    if (c.kind === 'home') {
-      g.fillStyle = C.red;
-      g.beginPath();
-      g.moveTo(sx, baseY - h * 0.2); g.lineTo(sx, baseY - h);
-      g.lineTo(sx + h * 0.5, baseY - h * 0.78); g.lineTo(sx, baseY - h * 0.58);
-      g.closePath(); g.fill();
-    } else {
-      g.fillStyle = c.kind === 'post' ? '#58a05a' : C.cream;
-      g.beginPath();
-      g.moveTo(sx, baseY - h * 0.2);
-      g.lineTo(sx, baseY - h);
-      g.lineTo(sx + h * 0.52, baseY - h * 0.24);
-      g.closePath(); g.fill();
-      g.beginPath();
-      g.moveTo(sx, baseY - h * 0.2);
-      g.lineTo(sx, baseY - h * 0.8);
-      g.lineTo(sx - h * 0.44, baseY - h * 0.24);
-      g.closePath(); g.fill();
-    }
-    let labelY = baseY - h - 6;
-    // Keep clear of the bearing badge riding the strip's top middle.
-    if (sx > 690 && sx < 860 && labelY < 160) labelY = baseY + 18;
-    txt(g, `${c.name} · ${distanceNm(ship.x, ship.y, c.x, c.y).toFixed(1)} NM`,
-      sx, labelY, F(13.5), C.cream, 'center');
-  }
-  // Bearing ticks along the top.
-  g.fillStyle = 'rgba(246,236,210,0.75)';
+  const heading = ship.heading;
   const compass = compassOf(heading);
-  for (let d = -60; d <= 60; d += 15) {
-    const bx = X + W / 2 + (d / 60) * (W / 2 - 20);
+  // The bow's true horizon: every island, post, home and enemy sail
+  // inside the ±75° wedge, projected from the chart (horizon.js) and
+  // drawn far-to-near. Distant objects stand on the horizon line;
+  // near ones ride lower, on the foreground water.
+  const horizonY = Y + 62;
+  const nearBase = Y + H - 18;
+  // Open-sea weather: a haze smudge along the horizon line — air,
+  // not land. When nothing is ahead, this is all the strip shows.
+  g.fillStyle = 'rgba(246,236,210,0.10)';
+  g.fillRect(X, horizonY - 3, W, 5);
+  stripLabels = [];
+  for (const it of projectHorizon(ship, game.enemies)) {
+    const sx = X + it.xFrac * W;
+    const t = Math.min(1, it.dist / HORIZON_RANGE);
+    const baseY = horizonY + Math.pow(1 - t, 1.4) * (nearBase - horizonY);
+    g.globalAlpha = it.alpha;
+    if (it.kind === 'island' || it.kind === 'home') drawHorizonLand(g, it, sx, baseY, W, H);
+    else if (it.kind === 'post') drawHorizonPost(g, it, sx, baseY, W);
+    else drawHorizonShip(g, it, sx, baseY, W);
+    g.globalAlpha = 1;
+  }
+  // Bearing ticks along the top — the same ±75° scale the projection
+  // plots on, so a silhouette reads against its own bearing.
+  g.fillStyle = 'rgba(246,236,210,0.75)';
+  for (let d = -75; d <= 75; d += 15) {
+    const bx = X + (0.5 + d / 150) * W;
     g.fillRect(bx, Y + 4, 2, d % 45 === 0 ? 10 : 6);
     if (d % 45 === 0) {
       txt(g, `${Math.round((compass + d + 360) % 360)}`, bx, Y + 26, F(11), 'rgba(246,236,210,0.8)', 'center');
     }
   }
+  flushStripLabels(g);
   txt(g, 'HORIZON · THE BOW', X + 10, Y + H - 6, F(12.5), C.gold);
   g.restore();
   g.lineWidth = 3; g.strokeStyle = C.ink;
@@ -552,6 +514,120 @@ function drawHorizon(g, game) {
   g.strokeRect(X + W / 2 - 62, Y + 6, 124, 34);
   txt(g, `${Math.round(compass)}° ${WIND_SHORT[Math.round(compass / 45) % 8]}`,
     X + W / 2, Y + 31, F(21, DISPLAY, 900), C.cream, 'center');
+}
+
+// Strip labels are gathered while the silhouettes draw and laid out
+// at the end: each dodges the bearing badge that rides the top
+// middle, then any label that would land on a neighbour's line is
+// stepped down a line, so a crowded bearing stays readable.
+let stripLabels = [];
+function labelOnStrip(g, s, sx, y, baseY, alpha) {
+  let ly = y;
+  if (sx > 690 && sx < 860 && ly < 160) ly = baseY + 18;
+  stripLabels.push({ s, sx, y: ly, alpha });
+}
+function flushStripLabels(g) {
+  // The strip's label band: below the tick numbers, above its floor.
+  const TOP = 134, BOT = 214;
+  stripLabels.sort((a, b) => a.sx - b.sx);
+  const placed = [];
+  for (const L of stripLabels) {
+    // The badge is painted over the strip after the labels, so a
+    // label centred under it must sit below its lower edge (152)
+    // with a line's clearance, or the badge eats its middle.
+    const fits = (yy) => yy >= TOP && yy <= BOT
+      && (L.sx < 640 || L.sx > 910 || yy >= 166)
+      && placed.every((P) => Math.abs(L.sx - P.sx) >= 104 || Math.abs(yy - P.y) >= 15);
+    if (!fits(L.y)) {
+      for (const off of [16, -16, 32, -32, 48, -48]) {
+        if (fits(L.y + off)) { L.y += off; break; }
+      }
+    }
+    L.y = Math.max(TOP, Math.min(BOT, L.y));
+    placed.push(L);
+    g.globalAlpha = L.alpha;
+    txt(g, L.s, L.sx, L.y, F(13.5), C.cream, 'center');
+  }
+  g.globalAlpha = 1;
+  stripLabels = [];
+}
+
+// One island's face on the horizon: its own seeded ridge across its
+// angular width, standing on the waterline, named above the summit
+// when it is wide enough to read. Banda Neira wears a red flag tall
+// enough to steer by, and is named at any size.
+function drawHorizonLand(g, it, sx, baseY, W, H) {
+  const wPx = it.widthFrac * W;
+  const hPx = Math.min(it.heightFrac * W, H - 12);
+  const peaks = it.ridge.peaks;
+  g.fillStyle = '#39584a';
+  g.beginPath();
+  g.moveTo(sx - wPx / 2, baseY);
+  peaks.forEach((p, k) => {
+    g.lineTo(sx - wPx / 2 + (k / (peaks.length - 1)) * wPx, baseY - p * hPx);
+  });
+  g.lineTo(sx + wPx / 2, baseY);
+  g.closePath();
+  g.fill();
+  // The shore catching the light.
+  g.fillStyle = 'rgba(227,207,158,0.55)';
+  g.fillRect(sx - wPx / 2, baseY - 2, wPx, 2);
+  const topY = baseY - hPx;
+  if (it.kind === 'home') {
+    g.strokeStyle = C.ink;
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(sx, topY + 4); g.lineTo(sx, topY - 14); g.stroke();
+    g.fillStyle = C.red;
+    g.beginPath();
+    g.moveTo(sx, topY - 14); g.lineTo(sx + 13, topY - 9); g.lineTo(sx, topY - 4);
+    g.closePath(); g.fill();
+    labelOnStrip(g, `${it.name} · ${it.distNm.toFixed(1)} NM`, sx, topY - 20, baseY, it.alpha);
+  } else if (wPx >= 64) {
+    labelOnStrip(g, it.name, sx, topY - 6, baseY, it.alpha);
+  }
+}
+
+// A trade post on the horizon: a flagstaff over a jetty foot, green
+// pennant, named with its distance.
+function drawHorizonPost(g, it, sx, baseY, W) {
+  const h = Math.max(12, Math.min(34, it.heightFrac * W));
+  g.strokeStyle = C.ink;
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(sx, baseY); g.lineTo(sx, baseY - h); g.stroke();
+  g.fillStyle = '#58a05a';
+  g.beginPath();
+  g.moveTo(sx, baseY - h);
+  g.lineTo(sx + h * 0.62, baseY - h * 0.62);
+  g.lineTo(sx, baseY - h * 0.3);
+  g.closePath(); g.fill();
+  g.fillStyle = C.ink;
+  g.fillRect(sx - 7, baseY - 2, 14, 2);
+  labelOnStrip(g, `${it.name} · ${it.distNm.toFixed(1)} NM`, sx, baseY - h - 6, baseY, it.alpha);
+}
+
+// An enemy sail on the horizon: hull and canvas at her true bearing,
+// sized by her true distance, named with it.
+function drawHorizonShip(g, it, sx, baseY, W) {
+  const h = Math.max(13, Math.min(52, it.heightFrac * W));
+  g.fillStyle = C.ink;
+  g.beginPath();
+  g.moveTo(sx - h * 0.55, baseY);
+  g.lineTo(sx + h * 0.55, baseY);
+  g.lineTo(sx + h * 0.34, baseY - h * 0.22);
+  g.lineTo(sx - h * 0.34, baseY - h * 0.22);
+  g.closePath(); g.fill();
+  g.fillStyle = C.cream;
+  g.beginPath();
+  g.moveTo(sx, baseY - h * 0.2);
+  g.lineTo(sx, baseY - h);
+  g.lineTo(sx + h * 0.52, baseY - h * 0.24);
+  g.closePath(); g.fill();
+  g.beginPath();
+  g.moveTo(sx, baseY - h * 0.2);
+  g.lineTo(sx, baseY - h * 0.8);
+  g.lineTo(sx - h * 0.44, baseY - h * 0.24);
+  g.closePath(); g.fill();
+  labelOnStrip(g, `${it.name} · ${it.distNm.toFixed(1)} NM`, sx, baseY - h - 6, baseY, it.alpha);
 }
 
 // --- left column ---------------------------------------------------------
