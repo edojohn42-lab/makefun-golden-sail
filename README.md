@@ -1,8 +1,8 @@
 # GOLDEN SAIL — Banda 1667
 
 [![make.fun · best-pirate-game-20261130-1000](https://make.fun/badge/best-pirate-game-20261130-1000.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
-[![rank](https://make.fun/badge/best-pirate-game-20261130-1000/edojohn42-lab/makefun-pirate-game/rank.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
-[![reward](https://make.fun/badge/best-pirate-game-20261130-1000/edojohn42-lab/makefun-pirate-game/reward.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
+[![rank](https://make.fun/badge/best-pirate-game-20261130-1000/edojohn42-lab/makefun-golden-sail/rank.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
+[![reward](https://make.fun/badge/best-pirate-game-20261130-1000/edojohn42-lab/makefun-golden-sail/reward.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
 
 A 2D canvas sailing game built for the make.fun "Make the best pirate
 game" bounty. The Banda Sea, anno 1667: a brig laden with gold, a storm
