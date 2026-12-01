@@ -31,12 +31,17 @@ const keys = new Set();
 let orbitYaw = 0.55, orbitPitch = 0.32, camDist = 58;
 let dragging = false, lastX = 0, lastY = 0;
 
+// The audio context is born on the first gesture, as the browsers
+// demand, and the M key stills it.
+addEventListener('pointerdown', () => sfx.unlock());
 addEventListener('keydown', (e) => {
+  sfx.unlock();
   const k = e.key.toLowerCase();
   keys.add(k);
   if (k === ' ') e.preventDefault();
   if (!started) return;
   const pulse = (fn) => { fn(); };
+  if (k === 'm') hud.showNote(sfx.toggleMute() ? 'SOUND OFF' : 'SOUND ON', performance.now() / 1000, false);
   if (k === 'c') input.chartToggle = true;
   if (k === 'g') input.cycleShot = true;
   if (k === 't' && game.mode === 'sail') input.bearing = true;
@@ -154,30 +159,137 @@ function stage(name) {
   stageCommon();
   const p = game.player;
   if (name === 'cover') {
-    p.x = 3950; p.z = -120; p.heading = 1.35; p.speedKn = 5.5;
-    game.wind.dir = -0.35; game.wind.kn = 14; game.wind.targetDir = -0.35; game.wind.targetKn = 14;
-    const enemy = spawnStagedCaptain(game, 7, p.x + Math.sin(1.35 + 0.85) * 108, p.z + Math.cos(1.35 + 0.85) * 108);
+    p.x = 3950; p.z = -120; p.heading = 1.35; p.speedKn = 6.6;
+    game.wind.dir = -0.35; game.wind.kn = 16; game.wind.targetDir = -0.35; game.wind.targetKn = 16;
+    // The reference composition: our ship smaller in the frame, the
+    // enemy at honest combat distance ahead, and the chain broadside
+    // caught mid-flight between them — the arc is the picture. She
+    // holds her station (no AI wander) so the long software-rendered
+    // staging cannot sail her out of the frame.
+    // She holds at 205 yd on a bearing 0.35 off our heading — swung
+    // in from the first framing's 0.72/210, because from the staged
+    // camera the Copper Point cone (4360, -373) sat square behind
+    // her on that bearing and swallowed her hull and everything
+    // that struck it. On 0.35 she rides on open water with a clear
+    // margin of sea around her, at the same honest combat range.
+    const enemy = spawnStagedCaptain(game, 7, p.x + Math.sin(1.35 + 0.35) * 205, p.z + Math.cos(1.35 + 0.35) * 205);
     enemy.heading = 2.4; enemy.sailSet = 0.85; enemy.hull = 74; enemy.crew = 26;
-    game.sighting = { ship: enemy, dist: 108 };
+    enemy.aiState = 'hold'; enemy.speedKn = 0;
+    game.sighting = { ship: enemy, dist: 205 };
+    // The still's centre stack, de-overlapped: the banner rides
+    // higher on the page (clear of the sighting strip above and the
+    // fired line below it), the fired line drops to its own band,
+    // and the range pill + roll dial park under the enemy instead
+    // of on her projected mast, where they collided with the
+    // banner's sub strip. Staging only — hud.mjs applies the shift
+    // solely when this field is set.
+    game.shotClusterShift = { dx: 0, dy: 64 };
+    document.getElementById('event-banner').style.top = '13%';
+    document.getElementById('note-line').style.top = '41%';
     const banner = { kind: 'banner', big: 'BROADSIDE!', sub: 'THE WHOLE STARBOARD SIDE — CHAIN SHOT' };
     setTimeout(() => {
       fireBroadside(game, p, 'S', enemy, 1);
       game.events.push(banner);
       sfx.boom();
     }, 350);
-    // A second broadside a breath later, so a still taken at any
-    // moment of the staging catches shot in the air and fresh smoke.
+    // Second and third broadsides a breath apart, so a still taken
+    // at any moment of the staging catches shot in the air and
+    // fresh smoke — the harness polls for flying shot before it
+    // freezes the frame, and the third salvo is timed for it.
     setTimeout(() => {
       p.reloadS = 0; p.powder = 6;
       fireBroadside(game, p, 'S', enemy, 1);
     }, 2900);
-    // Keep the banner on the paper across slow frames (staging only).
+    setTimeout(() => {
+      p.reloadS = 0; p.powder = 6;
+      fireBroadside(game, p, 'S', enemy, 1);
+    }, 5400);
+    // And a gun director after that, working in RENDERED FRAMES —
+    // the only clock the portrait's effects keep (a burst steps
+    // 1/60 s a frame however slow the frames come, and under
+    // software rendering a wall-clock drum fires several broadsides
+    // inside one burst's life and the far end never goes quiet).
+    // The director clears the sky, fires a hero broadside, waits
+    // for its landing cluster to end, and only then sends the chain
+    // broadside — so there is a stretch of frames where the hero's
+    // last burst is 0.35–0.55 s old (its shared light, dead at
+    // 0.32 s, no longer bleaches the water; the fire and smoke
+    // still stand on her hull) while the chain is strung out in
+    // the air between the ships. Two puppet strings keep the
+    // fiction honest however long the hunt runs: she is re-pinned
+    // every frame to her staged station 205 yd off our starboard
+    // bow (left alone, our 7 kn would close her to boarding range
+    // inside a minute of slow frames), and she is kept afloat,
+    // crewed and unstruck, the way a target hulk would be.
+    const dir = { f: 0, phase: 'setup', lastHits: -1, hitFrame: -999, firedAt: -999, chainAt: -999, restAt: -999, setupAt: 0, heroes: 0 };
+    const topUp = () => {
+      if (enemy.hull < 66) enemy.hull = 74;
+      if (enemy.crew < 20) enemy.crew = 26;
+      enemy.struck = false;
+      p.reloadS = 0; p.powder = 6;
+    };
+    const direct = () => {
+      if (window.__GILT && window.__GILT.freeze) return;
+      requestAnimationFrame(direct);
+      dir.f++;
+      enemy.x = p.x + Math.sin(1.35 + 0.35) * 205;
+      enemy.z = p.z + Math.cos(1.35 + 0.35) * 205;
+      if (enemy.struck) enemy.struck = false;
+      if (dir.lastHits < 0) dir.lastHits = game.counters.hits;
+      else if (game.counters.hits !== dir.lastHits) { dir.lastHits = game.counters.hits; dir.hitFrame = dir.f; }
+      let air = 0;
+      for (const b of game.balls) if (b.t >= 0) air++;
+      const sinceHit = dir.f - dir.hitFrame;
+      if (dir.phase === 'live') {
+        if (dir.f % 40 === 0) { topUp(); fireBroadside(game, p, 'S', enemy, 1); }
+      } else if (dir.phase === 'setup') {
+        if ((air === 0 && sinceHit >= 12) || dir.f - dir.setupAt > 400) {
+          topUp(); fireBroadside(game, p, 'S', enemy, 1);
+          dir.firedAt = dir.f; dir.phase = 'hero';
+        }
+      } else if (dir.phase === 'hero') {
+        const landed = dir.hitFrame > dir.firedAt;
+        if (landed && air === 0 && dir.f - dir.hitFrame >= 4) { dir.phase = 'chain'; dir.chainAt = dir.f + 2; }
+        else if (!landed && dir.f - dir.firedAt > 160) {
+          topUp(); fireBroadside(game, p, 'S', enemy, 1);
+          dir.firedAt = dir.f;
+        }
+      } else if (dir.phase === 'chain') {
+        if (dir.f >= dir.chainAt) {
+          topUp(); fireBroadside(game, p, 'S', enemy, 1);
+          dir.phase = 'rest'; dir.restAt = dir.f;
+        }
+      } else if (dir.phase === 'rest') {
+        if (air === 0 && sinceHit >= 40 && dir.f - dir.restAt > 60) {
+          dir.heroes++;
+          if (dir.heroes >= 2) { dir.phase = 'live'; dir.f = 0; }
+          else { dir.phase = 'setup'; dir.setupAt = dir.f; }
+        }
+      }
+    };
+    requestAnimationFrame(direct);
+    // Keep the banner on the paper across slow frames (staging only):
+    // re-shouted for the whole director's run — at software-render
+    // frame rates the hero frame can be minutes in — so the frozen
+    // portrait carries the BROADSIDE! headline over the stacked
+    // moment.
     let repeats = 0;
     const iv = setInterval(() => {
       game.events.push(banner);
-      if (++repeats >= 5) clearInterval(iv);
+      if (++repeats >= 200) clearInterval(iv);
     }, 800);
-    orbitYaw = 0.35; camDist = 50; orbitPitch = 0.3;
+    // The camera swings well around toward the southern quarter,
+    // so the two ships lie across the frame from each other and the
+    // broadside between them travels laterally — a chain strung
+    // across the picture — instead of away down the line of sight,
+    // where the same salvo foreshortened into a single cluster.
+    // A touch closer than the first framing, so the bow foam collar
+    // and side streaks of a ship making her full way read in the
+    // portrait too, and swung a step back from her bow quarter
+    // (1.34 -> 1.15) to match her new bearing: on the swung bearing
+    // she and the chain between the ships still lie laterally
+    // across the frame, and no isle stands behind her.
+    orbitYaw = 1.15; camDist = 90; orbitPitch = 0.16;
   }
   if (name === 'board') {
     // A boarding in its second round: the ships lashed together, the
@@ -196,7 +308,9 @@ function stage(name) {
       game.events.length = 0; // no banner over the portrait
     }
     game.sighting = { ship: enemy, dist: 27 };
-    orbitYaw = 0.85; camDist = 62; orbitPitch = 0.24;
+    // Abeam of the pair, not off the quarter: both hulls lie in
+    // profile across the frame, her crowd facing ours at the rails.
+    orbitYaw = 1.15; camDist = 62; orbitPitch = 0.3;
   }
   if (name === 'prize') {
     // The prize at the moment of decision: her manifest on the
@@ -340,13 +454,25 @@ function frame(nowMs) {
   for (const e of game.effects.splice(0)) {
     sea.spawnEffect(e, game);
     if (e.kind === 'splash') sfx.splash();
-    if (e.kind === 'hit') sfx.hit();
+    if (e.kind === 'hit') sfx.explosion(Math.hypot(e.x - game.player.x, e.z - game.player.z));
     if (e.kind === 'broadside') sfx.boom();
   }
   hud.drainEvents(game, now);
   if (game.mode === 'port' && prevMode !== 'port') hud.refreshPort(game);
   if (game.mode === 'over' && prevMode !== 'over') hud.showResults(game);
   prevMode = game.mode;
+  // The HUD's range pill and roll dial ride on the nearest foe: hand
+  // the HUD her screen position, projected through the renderer's
+  // camera (last frame's pose — she moves smoothly, so it tracks).
+  {
+    let foe = null, fd = 1e9;
+    for (const e of game.enemies) {
+      if (e.sunk || e.kind === 'consort') continue;
+      const dd = dist(game.player, e);
+      if (dd < fd) { fd = dd; foe = e; }
+    }
+    hud.targetScreen = foe ? sea.project(foe.x, 14, foe.z) : null;
+  }
   hud.update(game, now);
   // Camera: over the shoulder, orbiting where the mouse asks. With
   // a prize lashed alongside — boarding or the prize screen — the
@@ -354,7 +480,8 @@ function frame(nowMs) {
   const p = game.player;
   const yaw = p.heading + orbitYaw + Math.PI;
   const paired = (game.mode === 'board' && game.board) || (game.mode === 'prize' && game.prize);
-  const d = game.mode === 'port' ? camDist + 60 : paired ? camDist + 24 : camDist;
+  const inBoard = game.mode === 'board' && game.board;
+  const d = game.mode === 'port' ? camDist + 60 : paired ? camDist + (inBoard ? 8 : 24) : camDist;
   const focus = paired
     ? { x: (p.x + (game.board ? game.board.enemy.x : game.prize.enemy.x)) / 2, z: (p.z + (game.board ? game.board.enemy.z : game.prize.enemy.z)) / 2 }
     : { x: p.x, z: p.z };
@@ -363,8 +490,11 @@ function frame(nowMs) {
     10 + Math.sin(orbitPitch) * d,
     focus.z + Math.cos(yaw) * Math.cos(orbitPitch) * d,
   );
+  // Boarding is framed high: the look point drops to the waterline
+  // between the hulls, so the grappled pair and their deck crowds
+  // ride in the clear upper frame, above the orders band.
   const look = new window.THREE.Vector3(
-    focus.x + Math.sin(p.heading) * 18, 7, focus.z + Math.cos(p.heading) * 18,
+    focus.x + Math.sin(p.heading) * 18, inBoard ? 1 : 7, focus.z + Math.cos(p.heading) * 18,
   );
   let target = null, bd = 1e9;
   for (const e of game.enemies) {

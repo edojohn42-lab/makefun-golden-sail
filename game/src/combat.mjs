@@ -114,7 +114,17 @@ function applyHit(game, ball) {
     game.counters.hits += 1;
     if (ball.rangeYd) game.counters.longestHit = Math.max(game.counters.longestHit, ball.rangeYd);
   }
-  game.effects.push({ kind: 'hit', x: t.x, z: t.z, part: hull >= sail ? 'hull' : 'sail' });
+  // The effect carries the ball's true impact point (where her arc
+  // ended, on the target's hull or in her canvas) and the weight of
+  // the blow, so the renderer can put the explosion where the shot
+  // actually struck and size it by what it did.
+  game.effects.push({
+    kind: 'hit',
+    x: ball.x + ball.vx * ball.flight, z: ball.z + ball.vz * ball.flight,
+    y: hull >= sail ? 6 : 15,
+    part: hull >= sail ? 'hull' : 'sail',
+    dmg: hull + sail + crew,
+  });
   if (t.hull <= 0 && !t.sunk) sinkShip(game, t, ball.shooter);
 }
 

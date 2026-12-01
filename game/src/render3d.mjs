@@ -115,45 +115,156 @@ export function buildShipMesh(ship) {
   const grp = new T.Group();
   const wood = new T.MeshStandardMaterial({
     map: woodTexture(ship.kind === 'lord' ? '#4a3826' : '#8a5a30', 'rgba(30,18,8,0.4)'),
-    color: ship.kind === 'lord' ? 0x9a8d80 : 0xffffff, roughness: 0.78, flatShading: true,
+    color: ship.kind === 'lord' ? 0x9a8d80 : 0xffffff, roughness: 0.78, flatShading: true, side: T.DoubleSide,
   });
   const dark = new T.MeshStandardMaterial({ color: 0x2e2118, roughness: 0.85, flatShading: true });
   const gold = new T.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.35, metalness: 0.6, flatShading: true });
-  const hull = shadowed(new T.Mesh(new T.BoxGeometry(wid, hgt, len), wood));
-  hull.position.y = hgt / 2 - 1.2;
-  grp.add(hull);
-  const bowGeo = new T.ConeGeometry(wid * 0.71, len * 0.42, 4);
-  bowGeo.rotateX(Math.PI / 2); bowGeo.rotateY(Math.PI / 4);
-  const bow = shadowed(new T.Mesh(bowGeo, wood));
-  bow.scale.set(1, 0.62, 1);
-  bow.position.set(0, hgt / 2 - 1.2, len / 2 + len * 0.16);
-  grp.add(bow);
-  // Sheer rails, a sterncastle with a lit gallery, a forecastle.
-  for (let s = -1; s <= 1; s += 2) {
-    const rail = shadowed(new T.Mesh(new T.BoxGeometry(0.55, 0.55, len * 1.02), dark));
-    rail.position.set(s * (wid / 2 - 0.1), hgt - 0.55, 0);
-    grp.add(rail);
+  // The hull, lofted from true sections where v8 shipped a slab box
+  // and a four-sided cone: a counter stern under a flat transom,
+  // bilges that round under amidships, a stem that curves up and
+  // rakes toward the bowsprit, and a sheer line climbing toward both
+  // ends, with the bulwark carried up and returned inside to a cap
+  // rail. The planking follows the sections, so she reads as a boat
+  // from every quarter.
+  const D = hgt - 1.2; // the working deck amidships; the crew stand on it
+  const B = wid / 2;
+  const stations = [
+    // z, half-beam as a fraction of B, keel y, sheer (deck-edge) y
+    [-len / 2, 0.84, 1.7, D + 1.15],
+    [-len / 2 + len * 0.08, 0.97, 0.2, D + 0.72],
+    [-len / 2 + len * 0.2, 1.0, -0.9, D + 0.3],
+    [-len * 0.2, 1.0, -1.2, D],
+    [0, 1.0, -1.2, D],
+    [len * 0.2, 1.0, -1.2, D],
+    [len / 2 - len * 0.18, 0.97, -1.05, D + 0.22],
+    [len / 2 - len * 0.08, 0.86, -0.55, D + 0.55],
+    [len / 2 + len * 0.02, 0.62, 0.5, D + 0.95],
+    [len / 2 + len * 0.09, 0.34, 1.9, D + 1.25],
+    [len / 2 + len * 0.14, 0.05, 3.1, D + 1.42],
+  ].map(([z, bf, keel, sheer]) => ({ z, b: bf * B, keel, sheer }));
+  // One section as [x, y] pairs: from the port inner bulwark, over
+  // the cap rail, down the topsides, under the keel and up the
+  // starboard side to its own inner bulwark.
+  const sectionPts = (st) => {
+    const r = st.sheer - st.keel;
+    return [
+      [-0.9, st.sheer + 0.02], [-1.02, st.sheer + 0.62], [-0.97, st.sheer],
+      [-1.0, st.keel + r * 0.55], [-0.86, st.keel + r * 0.3], [-0.52, st.keel + r * 0.05],
+      [0, st.keel],
+      [0.52, st.keel + r * 0.05], [0.86, st.keel + r * 0.3], [1.0, st.keel + r * 0.55],
+      [0.97, st.sheer], [1.02, st.sheer + 0.62], [0.9, st.sheer + 0.02],
+    ].map(([f, y]) => [f * st.b, y]);
+  };
+  // The hull's half-beam at a given height on a station, read off
+  // the section profile — the wale band below rides on this.
+  const halfWidthAt = (st, y) => {
+    const r = st.sheer - st.keel;
+    const prof = [[st.keel + r * 0.05, 0.52], [st.keel + r * 0.3, 0.86],
+      [st.keel + r * 0.55, 1.0], [st.sheer, 0.97]];
+    if (y <= prof[0][0]) return prof[0][1] * st.b;
+    for (let i = 1; i < prof.length; i++) {
+      if (y <= prof[i][0]) {
+        const f = (y - prof[i - 1][0]) / (prof[i][0] - prof[i - 1][0]);
+        return (prof[i - 1][1] + (prof[i][1] - prof[i - 1][1]) * f) * st.b;
+      }
+    }
+    return 0.97 * st.b;
+  };
+  // A lofted surface through rows of [x, y, z] points.
+  function loftGeometry(rows, uOf, vOf, flip = false) {
+    const pos = [], uv = [], idx = [];
+    const n = rows[0].length;
+    rows.forEach((row, ri) => {
+      row.forEach((p, pi) => {
+        pos.push(p[0], p[1], p[2]);
+        uv.push(uOf(p, ri, pi), vOf(p, ri, pi));
+      });
+    });
+    for (let ri = 0; ri < rows.length - 1; ri++) {
+      for (let pi = 0; pi < n - 1; pi++) {
+        const a = ri * n + pi, b = a + 1, c = a + n, d = c + 1;
+        if (flip) idx.push(a, c, b, b, c, d);
+        else idx.push(a, b, c, b, d, c);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
   }
-  const stern = shadowed(new T.Mesh(new T.BoxGeometry(wid * 0.92, hgt * 0.78, len * 0.22), dark));
-  stern.position.set(0, hgt * 0.85, -len / 2 + len * 0.1);
+  const hullRows = stations.map((st) => sectionPts(st).map(([x, y]) => [x, y, st.z]));
+  const hull = shadowed(new T.Mesh(
+    loftGeometry(hullRows, (p) => (p[2] + len / 2) / 7, (p, ri, pi) => pi / 12 * 1.6), wood));
+  grp.add(hull);
+  // The deck, laid along the sheer between the inner bulwarks.
+  const deckRows = stations.map((st) => [
+    [-0.9 * st.b, st.sheer + 0.02, st.z], [0.9 * st.b, st.sheer + 0.02, st.z],
+  ]);
+  const deck = shadowed(new T.Mesh(
+    loftGeometry(deckRows, (p) => (p[2] + len / 2) / 7, (p, ri, pi) => pi * 0.8, true), wood));
+  grp.add(deck);
+  // The transom: a flat panel closing the counter stern, its
+  // outline the first section itself.
+  const trPts = sectionPts(stations[0]).slice(1, 12);
+  const trShape = new T.Shape();
+  trShape.moveTo(trPts[0][0], trPts[0][1]);
+  for (let i = 1; i < trPts.length; i++) trShape.lineTo(trPts[i][0], trPts[i][1]);
+  trShape.closePath();
+  const transom = shadowed(new T.Mesh(new T.ShapeGeometry(trShape), dark));
+  transom.rotation.y = Math.PI;
+  transom.position.z = -len / 2 - 0.03;
+  grp.add(transom);
+  // A sterncastle set forward of the transom, so the gallery row
+  // below is read on the flat stern and not buried in the block.
+  const stern = shadowed(new T.Mesh(new T.BoxGeometry(wid * 0.92, hgt * 0.78, len * 0.18), dark));
+  stern.position.set(0, hgt * 0.85, -len / 2 + len * 0.13);
   grp.add(stern);
-  const gallery = new T.Mesh(new T.PlaneGeometry(wid * 0.7, 1.7),
+  // The gallery: a lit row of windows across the transom, divided
+  // by mullions over a gilded sill.
+  const gallery = new T.Mesh(new T.PlaneGeometry(wid * 0.72, 1.25),
     new T.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xa86a1c, emissiveIntensity: 0.7 }));
-  gallery.position.set(0, hgt * 0.9, -len / 2 - len * 0.005 - 0.06);
+  gallery.position.set(0, D + 0.55, -len / 2 - 0.1);
   gallery.rotation.y = Math.PI;
   grp.add(gallery);
-  const fore = shadowed(new T.Mesh(new T.BoxGeometry(wid * 0.8, hgt * 0.4, len * 0.16), wood));
-  fore.position.set(0, hgt * 0.72, len / 2 - len * 0.05);
+  for (const fx of [-0.24, 0, 0.24]) {
+    const mull = new T.Mesh(new T.BoxGeometry(0.16, 1.25, 0.07), dark);
+    mull.position.set(fx * wid, D + 0.55, -len / 2 - 0.13);
+    grp.add(mull);
+  }
+  const sill = new T.Mesh(new T.BoxGeometry(wid * 0.78, 0.16, 0.1), gold);
+  sill.position.set(0, D - 0.14, -len / 2 - 0.1);
+  grp.add(sill);
+  const fore = shadowed(new T.Mesh(new T.BoxGeometry(wid * 0.8, hgt * 0.42, len * 0.16), wood));
+  fore.position.set(0, hgt * 0.8, len / 2 - len * 0.05);
   grp.add(fore);
-  // A gilded figurehead reaching over the bow wave.
+  // A gilded figurehead reaching over the bow wave, bent to the
+  // new raked stem.
   const figure = new T.Mesh(new T.ConeGeometry(0.85, 4.6, 6), gold);
   figure.rotation.x = Math.PI / 2.6;
-  figure.position.set(0, hgt * 0.42, len / 2 + len * 0.3);
+  figure.position.set(0, hgt * 0.66, len / 2 + len * 0.17);
   grp.add(figure);
-  const stripe = new T.Mesh(new T.BoxGeometry(wid + 0.15, 0.8, len * 0.98),
-    new T.MeshStandardMaterial({ color: ship.kind === 'player' ? 0xd9a441 : 0x3a3f45, roughness: 0.5 }));
-  stripe.position.y = hgt - 1.4;
-  grp.add(stripe);
+  // Cathead beams at the bow, angled out over the water.
+  for (let s = -1; s <= 1; s += 2) {
+    const cat = shadowed(new T.Mesh(new T.BoxGeometry(2.8, 0.42, 0.5), dark));
+    cat.position.set(s * wid * 0.34, hgt + 0.75, len / 2 - len * 0.05);
+    cat.rotation.z = -s * 0.38;
+    grp.add(cat);
+  }
+  // The wale band, lofted along the topsides at strake height
+  // where v8 wrapped a slab box around the hull.
+  const waleMat = new T.MeshStandardMaterial({
+    color: ship.kind === 'player' ? 0xd9a441 : 0x3a3f45, roughness: 0.5, side: T.DoubleSide,
+  });
+  for (let s = -1; s <= 1; s += 2) {
+    const rows = stations.slice(0, 10).map((st) => [
+      [s * (halfWidthAt(st, hgt - 1.35) + 0.07), hgt - 1.35, st.z],
+      [s * (halfWidthAt(st, hgt - 2.1) + 0.07), hgt - 2.1, st.z],
+    ]);
+    const wale = new T.Mesh(loftGeometry(rows, (p) => (p[2] + len / 2) / 7, (p, ri, pi) => pi * 0.2), waleMat);
+    grp.add(wale);
+  }
   // Deck cargo: barrels and crates amidships, a ship's boat astern.
   const barrelGeo = new T.CylinderGeometry(0.95, 0.95, 1.9, 7);
   for (let i = 0; i < 3; i++) {
@@ -167,6 +278,15 @@ export function buildShipMesh(ship) {
   const boat = shadowed(new T.Mesh(new T.BoxGeometry(2.6, 1.1, 7.5), dark));
   boat.position.set(0, hgt + 0.9, -len * 0.3);
   grp.add(boat);
+  // A deck grating forward of the mainmast, slats over a dark well.
+  const grat = shadowed(new T.Mesh(new T.BoxGeometry(3.6, 0.16, 2.8), dark));
+  grat.position.set(0, hgt - 1.05, len * 0.24);
+  grp.add(grat);
+  for (let i = 0; i < 5; i++) {
+    const slat = new T.Mesh(new T.BoxGeometry(3.6, 0.07, 0.3), wood);
+    slat.position.set(0, hgt - 0.94, len * 0.24 - 1.1 + i * 0.55);
+    grp.add(slat);
+  }
   // The ship's wheel on its pedestal, aft.
   const wheel = shadowed(new T.Mesh(new T.TorusGeometry(1.15, 0.17, 6, 12), dark));
   wheel.position.set(0, hgt + 0.7, -len * 0.34);
@@ -185,14 +305,30 @@ export function buildShipMesh(ship) {
   const binnacle = shadowed(new T.Mesh(new T.BoxGeometry(0.9, 1.5, 0.9), dark));
   binnacle.position.set(0, hgt + 0.1, -len * 0.34 + 2.6);
   grp.add(binnacle);
-  for (let s = -1; s <= 1; s += 2) {
-    const lampPost = new T.Mesh(new T.CylinderGeometry(0.14, 0.14, 2.6, 5), dark);
-    lampPost.position.set(s * wid * 0.3, hgt * 1.28, -len / 2 - 0.4);
-    grp.add(lampPost);
-    const lamp = new T.Mesh(new T.SphereGeometry(0.52, 7, 6),
+  // Three stern lanterns across the transom cap — one at each
+  // quarter and a taller one at the centre, as a flagship wears them.
+  const lantern = (x, topY) => {
+    const post = new T.Mesh(new T.CylinderGeometry(0.13, 0.13, topY - (D + 1.55), 5), dark);
+    post.position.set(x, (topY + D + 1.55) / 2, -len / 2 - 0.18);
+    grp.add(post);
+    const globe = new T.Mesh(new T.SphereGeometry(0.52, 7, 6),
       new T.MeshStandardMaterial({ color: 0xffca7a, emissive: 0xa86a1c, emissiveIntensity: 0.9 }));
-    lamp.position.set(s * wid * 0.3, hgt * 1.28 + 1.5, -len / 2 - 0.4);
-    grp.add(lamp);
+    globe.position.set(x, topY, -len / 2 - 0.18);
+    grp.add(globe);
+  };
+  lantern(-wid * 0.32, D + 2.6);
+  lantern(wid * 0.32, D + 2.6);
+  lantern(0, D + 3.0);
+  // A railing across the poop's after edge, posts and a top rail.
+  const poopZ = -len / 2 + len * 0.045;
+  const poopTop = hgt * 0.85 + hgt * 0.39;
+  const railTop = shadowed(new T.Mesh(new T.BoxGeometry(wid * 0.78, 0.15, 0.15), dark));
+  railTop.position.set(0, poopTop + 0.88, poopZ);
+  grp.add(railTop);
+  for (const fx of [-0.36, -0.12, 0.12, 0.36]) {
+    const post = new T.Mesh(new T.BoxGeometry(0.14, 0.88, 0.14), dark);
+    post.position.set(fx * wid, poopTop + 0.44, poopZ);
+    grp.add(post);
   }
   // Crew on deck: coats by faction, hands at the guns and the braces,
   // the captain alone on the sterncastle.
@@ -220,9 +356,9 @@ export function buildShipMesh(ship) {
   crewFigure(coat, -wid * 0.2, deckY, len * 0.14, 1.2);
   crewFigure(coat, wid * 0.18, deckY, len * 0.3, -1.1);
   if (ship.kind === 'player' || ship.kind === 'lord' || ship.kind === 'captain') {
-    crewFigure(0xa8232a, 0, hgt * 1.24, -len / 2 + len * 0.1, Math.PI); // the captain, aft
+    crewFigure(0xa8232a, -wid * 0.22, hgt * 1.24, -len / 2 + len * 0.1, Math.PI); // the captain, aft at the taffrail, clear of the spanker's swing
     crewFigure(coat, 0.4, deckY, -len * 0.34 + 1.8, Math.PI);          // the helmsman
-    crewFigure(coat, -wid * 0.1, hgt * 0.92, len / 2 - len * 0.05, 0); // the lookout, forward
+    crewFigure(coat, -wid * 0.1, hgt * 1.01, len / 2 - len * 0.05, 0); // the lookout, on the forecastle
   }
   // Cannon snouts along both broadsides.
   const gunGeo = new T.CylinderGeometry(0.32, 0.38, 2.6, 6);
@@ -275,29 +411,73 @@ export function buildShipMesh(ship) {
   bowsprit.position.set(0, hgt + 2.6, len / 2 + len * 0.18);
   grp.add(bowsprit);
   const sailMat = new T.MeshStandardMaterial({ map: tex, side: T.DoubleSide, roughness: 0.95, flatShading: true });
-  const jibGeo = new T.BufferGeometry();
-  jibGeo.setAttribute('position', new T.BufferAttribute(new Float32Array([
-    0, hgt + 3.4, len / 2 + len * 0.38,
-    0, hgt + mh - 4.5, mastZs[mastZs.length - 1] + 0.3,
-    0, hgt + 1.2, len / 2 - 1,
-  ]), 3));
-  jibGeo.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 1, 1, 0, 1]), 2));
-  jibGeo.computeVertexNormals();
-  const jib = shadowed(new T.Mesh(jibGeo, sailMat));
+  // A spar laid between two points, for the gaff and the boom.
+  const sparBetween = (a, b, r) => {
+    const va = new T.Vector3(a[0], a[1], a[2]);
+    const vb = new T.Vector3(b[0], b[1], b[2]);
+    const dir = vb.clone().sub(va);
+    const m = shadowed(new T.Mesh(new T.CylinderGeometry(r, r * 1.15, dir.length(), 5), spar));
+    m.position.copy(va).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
+    grp.add(m);
+    return m;
+  };
+  // The jib, bent to the forestay: where v8 flew one flat triangle
+  // that read as a board, the cloth is now a five-by-five grid over
+  // the same three corners, bellied to leeward with a roached leech,
+  // so the light breaks across it from ahead, astern and the side.
+  const jibA = [0, hgt + 3.4, len / 2 + len * 0.38];
+  const jibB = [0, hgt + mh - 4.5, mastZs[mastZs.length - 1] + 0.3];
+  const jibC = [0, hgt + 1.2, len / 2 - 1];
+  const jibRows = [];
+  const JR = 5, JS = 5;
+  for (let r = 0; r <= JR; r++) {
+    const fr = r / JR;
+    const luff = jibA.map((a, i) => a + (jibB[i] - a) * fr);
+    const leech = jibC.map((c, i) => c + (jibB[i] - c) * fr);
+    const row = [];
+    for (let s = 0; s <= JS; s++) {
+      const fs = s / JS;
+      const p = luff.map((l, i) => l + (leech[i] - l) * fs);
+      const belly = Math.sin(Math.PI * fs) * Math.sin(Math.PI * (0.12 + 0.76 * fr)) * (1 - fr * 0.85) * 1.15;
+      row.push([p[0] + belly, p[1], p[2]]);
+    }
+    jibRows.push(row);
+  }
+  const jib = shadowed(new T.Mesh(
+    loftGeometry(jibRows, (p, ri, pi) => pi / JS, (p, ri, pi) => ri / JR), sailMat));
   grp.add(jib);
   sails.push({ mesh: jib, base: null, phase: 9, noFurl: true });
-  // The spanker aft: a fore-and-aft sail on the aftermost mast, the
-  // canvas v7's manifest promised and never bent on.
+  // The spanker aft: a true gaff sail where v8 bent on one flat
+  // triangle that sloped like a ramp into the sea. Four corners —
+  // throat and peak along the gaff, tack and clew along the boom —
+  // two real spars to hang it from, and a six-by-four grid of cloth
+  // bellied off the mast, so from the chase camera astern she reads
+  // as a sail on its spars, not a board.
   const aftZ = mastZs[0];
-  const spankerGeo = new T.BufferGeometry();
-  spankerGeo.setAttribute('position', new T.BufferAttribute(new Float32Array([
-    0, hgt + mh - 2.2, aftZ - 0.3,
-    0, hgt + 1.4, -len / 2 + 1.2,
-    0, hgt + mh * 0.42, aftZ - 0.45,
-  ]), 3));
-  spankerGeo.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 1, 1, 0, 1]), 2));
-  spankerGeo.computeVertexNormals();
-  const spanker = shadowed(new T.Mesh(spankerGeo, sailMat));
+  const spThroat = [0, hgt + mh * 0.8, aftZ - 0.35];
+  const spPeak = [0, hgt + mh * 0.96, aftZ - (len / 2 + aftZ) * 0.52];
+  const spClew = [0, hgt + 2.1, -len / 2 + 0.4];
+  const spTack = [0, hgt + 2.0, aftZ - 0.45];
+  sparBetween(spThroat, spPeak, 0.2);                        // the gaff
+  sparBetween(spTack, [0, hgt + 2.15, -len / 2 - 0.5], 0.24); // the boom, out over the stern
+  const spRows = [];
+  const SR = 4, SS = 6;
+  for (let r = 0; r <= SR; r++) {
+    const fr = r / SR;
+    const row = [];
+    for (let s = 0; s <= SS; s++) {
+      const fs = s / SS;
+      const top = spThroat.map((a, i) => a + (spPeak[i] - a) * fs);
+      const bot = spTack.map((a, i) => a + (spClew[i] - a) * fs);
+      const p = top.map((t, i) => t + (bot[i] - t) * fr);
+      const belly = Math.sin(Math.PI * fs) * Math.sin(Math.PI * fr) * 0.95;
+      row.push([p[0] + belly, p[1], p[2]]);
+    }
+    spRows.push(row);
+  }
+  const spanker = shadowed(new T.Mesh(
+    loftGeometry(spRows, (p, ri, pi) => pi / SS * 1.2, (p, ri, pi) => 1 - ri / SR), sailMat));
   grp.add(spanker);
   sails.push({ mesh: spanker, base: null, phase: 11, noFurl: true });
   // Rigging: stays and shrouds in taut dark lines, with ratlines
@@ -317,10 +497,28 @@ export function buildShipMesh(ship) {
       }
     }
   }
+  // The spanker's peak halyard, from the aft masthead to the
+  // gaff's tip, and its sheet, worked from the clew to the cap.
+  rig.push(0, topY, aftZ, spPeak[0], spPeak[1], spPeak[2]);
+  rig.push(spClew[0], spClew[1], spClew[2], 0, D + 1.7, -len / 2 - 0.1);
   const rigGeo = new T.BufferGeometry();
   rigGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(rig), 3));
   const rigging = new T.LineSegments(rigGeo, new T.LineBasicMaterial({ color: 0x14100c, transparent: true, opacity: 0.8 }));
   grp.add(rigging);
+  // Channels where the shrouds land, with deadeyes seized along
+  // them — the black ledges a broadside view reads first.
+  for (const mz of mastZs) {
+    for (let s = -1; s <= 1; s += 2) {
+      const chan = shadowed(new T.Mesh(new T.BoxGeometry(1.5, 0.22, 4.6), dark));
+      chan.position.set(s * (wid / 2 + 0.35), hgt - 0.15, mz);
+      grp.add(chan);
+      for (const dz of [-1.6, 0, 1.6]) {
+        const eye = new T.Mesh(new T.BoxGeometry(0.36, 0.52, 0.36), dark);
+        eye.position.set(s * (wid / 2 + 0.6), hgt - 0.72, mz + dz);
+        grp.add(eye);
+      }
+    }
+  }
   // Ensign at the main masthead, and a white flag when she has struck.
   const flagGeo = new T.PlaneGeometry(3.6, 2.2, 5, 1);
   const flag = new T.Mesh(flagGeo, new T.MeshLambertMaterial({
@@ -544,6 +742,62 @@ class Wake {
   }
 }
 
+// Bow foam: a ribbon hugging the hull at the waterline — two fans
+// that spring from the stem, widen along the bow's shoulders and run
+// aft as streaks down both sides, thinning toward the stern. It is
+// rebuilt each frame from the ship's own pose, rides the same wave
+// the hull rides, and swells with her speed: nothing at anchor, a
+// white moustache at full sail.
+class BowFoam {
+  constructor(scene) {
+    this.seg = 12;
+    this.geo = new T.BufferGeometry();
+    this.positions = new Float32Array(this.seg * 2 * 3);
+    this.colors = new Float32Array(this.seg * 2 * 3);
+    this.geo.setAttribute('position', new T.BufferAttribute(this.positions, 3));
+    this.geo.setAttribute('color', new T.BufferAttribute(this.colors, 3));
+    const idx = [];
+    for (let i = 0; i < this.seg - 1; i++) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    this.geo.setIndex(idx);
+    this.mesh = new T.Mesh(this.geo, new T.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0, depthWrite: false,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  update(ship, len, beam, t) {
+    const sf = clamp((ship.speedKn - 1.2) / 5.5, 0, 1);
+    if (sf <= 0.01 || ship.sunk) { this.mesh.visible = false; return; }
+    this.mesh.visible = true;
+    this.mesh.material.opacity = 0.72 * sf;
+    const sx = Math.sin(ship.heading), cz = Math.cos(ship.heading);
+    const px = cz, pz = -sx; // athwartships, the wake's own convention
+    for (let i = 0; i < this.seg; i++) {
+      const f = i / (this.seg - 1);
+      // Local run: from just ahead of the stem to a third aft.
+      const lz = len * (0.54 - f * 0.88);
+      // Half-width: a point at the stem, full shoulder by a third
+      // back, then the streak holds the hull's width to the fade.
+      const hw = beam * (0.12 + 1.22 * Math.min(1, f * 2.6)) * (1 - f * 0.12);
+      const bright = (1 - f * 0.78) * (0.6 + 0.4 * sf);
+      for (const sgn of [1, -1]) {
+        const wx = ship.x + sx * lz + px * hw * sgn;
+        const wz = ship.z + cz * lz + pz * hw * sgn;
+        const vi = (i * 2 + (sgn > 0 ? 0 : 1)) * 3;
+        this.positions.set([wx, waveHeight(wx, wz, t) + 0.38, wz], vi);
+        const c = 0.92 * bright;
+        this.colors.set([c * 0.82, c * 0.94, c], vi);
+      }
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.color.needsUpdate = true;
+  }
+}
+
 // CPU particle pool for splashes, splinters and spray.
 class Particles {
   constructor(scene) {
@@ -647,6 +901,89 @@ class Smoke {
   }
 }
 
+// A shot striking home: a fireball that blooms and dies in half a
+// second — white-gold heart, orange body, red rim — over a knot of
+// dark smoke that climbs and spreads for a breath longer. One warm
+// point light is shared by every burst, moved to the freshest wound
+// and faded in a third of a second, so the sea and the sails nearby
+// feel the flash without a lighting budget worth naming.
+class Explosions {
+  constructor(scene) {
+    this.pool = [];
+    const tex = softDisc();
+    const layers = [
+      { color: 0xfff3c0, from: 0.35, to: 0.8 },  // heart
+      { color: 0xff8a2b, from: 0.6, to: 1.35 },  // body
+      { color: 0xd93a16, from: 0.9, to: 1.9 },   // rim
+    ];
+    for (let i = 0; i < 12; i++) {
+      const grp = new T.Group();
+      const fires = layers.map((L) => {
+        const m = new T.SpriteMaterial({ map: tex, color: L.color, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
+        const s = new T.Sprite(m);
+        s.visible = false;
+        grp.add(s);
+        return { s, ...L };
+      });
+      const smokes = [];
+      for (let j = 0; j < 2; j++) {
+        const m = new T.SpriteMaterial({ map: tex, color: 0x2e2a26, transparent: true, opacity: 0, depthWrite: false });
+        const s = new T.Sprite(m);
+        s.visible = false;
+        grp.add(s);
+        smokes.push(s);
+      }
+      grp.visible = false;
+      scene.add(grp);
+      this.pool.push({ grp, fires, smokes, age: 9, scale: 1, seed: Math.random() * 7 });
+    }
+    this.next = 0;
+    this.light = new T.PointLight(0xffa63d, 0, 260, 1.6);
+    scene.add(this.light);
+    this.lightAge = 9;
+  }
+  boom(x, y, z, scale) {
+    const p = this.pool[this.next];
+    this.next = (this.next + 1) % this.pool.length;
+    p.age = 0;
+    p.scale = scale;
+    p.grp.position.set(x, y, z);
+    p.grp.visible = true;
+    for (const f of p.fires) f.s.visible = true;
+    p.smokes.forEach((s, j) => {
+      s.visible = true;
+      s.position.set((j - 0.5) * 5, 1.5 + j * 2.5, (j ? -1 : 1) * 2.5);
+    });
+    this.light.position.set(x, y + 4, z);
+    this.lightAge = 0;
+  }
+  step(dt) {
+    for (const p of this.pool) {
+      if (p.age > 1.25) { p.grp.visible = false; continue; }
+      p.age += dt;
+      const f = clamp(p.age / 0.45, 0, 1);          // the fireball's life
+      const sf = clamp(p.age / 1.2, 0, 1);          // the smoke's life
+      const flick = 0.9 + 0.1 * Math.sin(p.age * 47 + p.seed);
+      for (const L of p.fires) {
+        const r = (5 + f * 21) * L.to * p.scale * flick;
+        L.s.scale.set(r, r, 1);
+        L.s.material.opacity = f >= 1 ? 0 : 0.95 * (1 - f * f);
+        L.s.visible = f < 1;
+      }
+      p.smokes.forEach((s, j) => {
+        const r = (7 + sf * 24) * p.scale;
+        s.scale.set(r, r, 1);
+        s.position.y = 1.5 + j * 2.5 + sf * 11;
+        s.material.opacity = 0.55 * (1 - sf) * Math.min(1, sf * 6 + 0.25);
+        s.visible = sf < 1;
+      });
+      p.grp.visible = f < 1 || sf < 1;
+    }
+    this.lightAge += dt;
+    this.light.intensity = this.lightAge < 0.32 ? 6 * (1 - this.lightAge / 0.32) : 0;
+  }
+}
+
 // The dotted arc a broadside draws on the air: every ball in flight
 // sheds a fading point of light, so a fired broadside hangs for a
 // breath as a dotted trajectory before the shot lands.
@@ -656,6 +993,7 @@ class TrailDots {
     this.cursor = 0;
     this.pos = new Float32Array(this.max * 3);
     this.col = new Float32Array(this.max * 3);
+    this.base = new Float32Array(this.max * 3);
     this.life = new Float32Array(this.max);
     for (let i = 0; i < this.max; i++) this.pos[i * 3 + 1] = -60;
     this.geo = new T.BufferGeometry();
@@ -668,11 +1006,12 @@ class TrailDots {
     this.points.frustumCulled = false;
     scene.add(this.points);
   }
-  drop(x, y, z) {
+  drop(x, y, z, r = 1, g = 0.9, b = 0.62) {
     const j = this.cursor;
     this.cursor = (this.cursor + 1) % this.max;
     this.pos.set([x, y, z], j * 3);
-    this.col.set([1, 0.9, 0.62], j * 3);
+    this.base.set([r, g, b], j * 3);
+    this.col.set([r, g, b], j * 3);
     this.life[j] = 0.85;
   }
   step(dt) {
@@ -680,8 +1019,8 @@ class TrailDots {
       if (this.life[j] <= 0) continue;
       this.life[j] -= dt;
       if (this.life[j] <= 0) { this.pos[j * 3 + 1] = -60; continue; }
-      const f = this.life[j] / 0.85;
-      this.col.set([0.35 + 0.65 * f, 0.5 + 0.4 * f, 0.55 + 0.07 * f], j * 3);
+      const f = 0.3 + 0.7 * (this.life[j] / 0.85);
+      this.col.set([this.base[j * 3] * f, this.base[j * 3 + 1] * f, this.base[j * 3 + 2] * f], j * 3);
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
@@ -872,22 +1211,94 @@ export class Sea3D {
     this.fixRing.rotation.x = Math.PI / 2;
     this.fixRing.visible = false;
     this.scene.add(this.fixRing);
-    // Cannonball pools.
-    this.ballMeshes = [];
-    const ballGeo = new T.SphereGeometry(0.85, 7, 6);
-    for (let i = 0; i < 48; i++) {
-      const m = new T.Mesh(ballGeo, new T.MeshBasicMaterial({ color: 0x14161a }));
-      m.visible = false;
-      this.scene.add(m);
-      this.ballMeshes.push(m);
+    // Cannonball pools, one per shot grammar — the reference reads
+    // its shot at a glance, and so must ours: round shot big dark
+    // iron, chain shot a chain of large gold rings, bar shot two
+    // balls on a tumbling bar, grape and canister tight clusters,
+    // fire pots and heated shot glowing.
+    const ironMat = new T.MeshBasicMaterial({ color: 0x14161a });
+    const goldMat = new T.MeshBasicMaterial({ color: 0xd9961c });
+    const fireMat = new T.MeshBasicMaterial({ color: 0xff7a26 });
+    const mkPool = (make, n) => {
+      const pool = [];
+      for (let i = 0; i < n; i++) {
+        const m = make();
+        m.visible = false;
+        this.scene.add(m);
+        pool.push(m);
+      }
+      return pool;
+    };
+    const ballGeoBig = new T.SphereGeometry(1.3, 8, 7);
+    this.roundMeshes = mkPool(() => new T.Mesh(ballGeoBig, ironMat), 40);
+    const ringGeo = new T.TorusGeometry(2.2, 0.62, 6, 14);
+    this.chainMeshes = mkPool(() => new T.Mesh(ringGeo, goldMat), 40);
+    const barBallGeo = new T.SphereGeometry(1.05, 7, 6);
+    const barGeo = new T.CylinderGeometry(0.34, 0.34, 4.6, 5);
+    barGeo.rotateZ(Math.PI / 2);
+    this.barMeshes = mkPool(() => {
+      const grp = new T.Group();
+      const b1 = new T.Mesh(barBallGeo, ironMat); b1.position.x = -2.3;
+      const b2 = new T.Mesh(barBallGeo, ironMat); b2.position.x = 2.3;
+      grp.add(b1, b2, new T.Mesh(barGeo, ironMat));
+      return grp;
+    }, 24);
+    const clustGeo = new T.SphereGeometry(0.78, 6, 5);
+    const mkCluster = () => mkPool(() => {
+      const grp = new T.Group();
+      for (const [ox, oy, oz] of [[0, 0, 0], [1.1, 0.5, 0.4], [-1.0, 0.6, -0.5], [0.3, -0.8, 0.9], [-0.5, -0.4, -1.0]]) {
+        const s = new T.Mesh(clustGeo, ironMat);
+        s.position.set(ox, oy, oz);
+        grp.add(s);
+      }
+      return grp;
+    }, 24);
+    this.grapeMeshes = mkCluster();
+    this.canMeshes = mkCluster();
+    const ballGeoFire = new T.SphereGeometry(1.15, 7, 6);
+    this.fireMeshes = mkPool(() => new T.Mesh(ballGeoFire, fireMat), 24);
+    this.shotPools = [this.roundMeshes, this.chainMeshes, this.grapeMeshes, this.fireMeshes,
+      this.barMeshes, this.canMeshes, this.fireMeshes];
+    // The arc's shadow on the water: a line of dark dots along the
+    // trajectory's ground track, converging on the fall point.
+    const dotGeo = new T.CircleGeometry(3.1, 10);
+    dotGeo.rotateX(-Math.PI / 2);
+    this.shadowDots = new T.InstancedMesh(dotGeo,
+      new T.MeshBasicMaterial({ color: 0x0d2733, transparent: true, opacity: 0.5, depthWrite: false }), 26);
+    this.shadowDots.frustumCulled = false;
+    this.shadowDots.visible = false;
+    this.scene.add(this.shadowDots);
+    // The target marker on the water: a red pill with a white cross
+    // at the fall point of the current aim, gently pulsing.
+    this.targetMarker = new T.Group();
+    const pill = new T.Mesh(new T.CylinderGeometry(6.4, 6.4, 0.7, 20),
+      new T.MeshBasicMaterial({ color: 0xb3392e }));
+    pill.scale.z = 0.62;
+    this.targetMarker.add(pill);
+    const crossMat = new T.MeshBasicMaterial({ color: 0xf6ecd2 });
+    const c1 = new T.Mesh(new T.BoxGeometry(8.6, 0.5, 2.1), crossMat); c1.position.y = 0.55;
+    const c2 = new T.Mesh(new T.BoxGeometry(2.1, 0.5, 5.4), crossMat); c2.position.y = 0.55;
+    this.targetMarker.add(c1, c2);
+    this.targetMarker.visible = false;
+    this.scene.add(this.targetMarker);
+    // Splash pool: an expanding pale-gold ring and a dark oval under
+    // it wherever shot meets water, living about a second.
+    this.splashes = [];
+    const splashRingGeo = new T.RingGeometry(0.86, 1.18, 26);
+    splashRingGeo.rotateX(-Math.PI / 2);
+    const splashOvalGeo = new T.CircleGeometry(1, 20);
+    splashOvalGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 24; i++) {
+      const ring = new T.Mesh(splashRingGeo, new T.MeshBasicMaterial({
+        color: 0xf2d492, transparent: true, opacity: 0, depthWrite: false }));
+      const oval = new T.Mesh(splashOvalGeo, new T.MeshBasicMaterial({
+        color: 0x0d2733, transparent: true, opacity: 0, depthWrite: false }));
+      ring.visible = oval.visible = false;
+      ring.position.y = 0.22; oval.position.y = 0.14;
+      this.scene.add(ring); this.scene.add(oval);
+      this.splashes.push({ ring, oval, age: 9 });
     }
-    this.fireMeshes = [];
-    for (let i = 0; i < 16; i++) {
-      const m = new T.Mesh(ballGeo, new T.MeshBasicMaterial({ color: 0xff7a26 }));
-      m.visible = false;
-      this.scene.add(m);
-      this.fireMeshes.push(m);
-    }
+    this.splashCursor = 0;
     // The aim arc: the cannon arc drawn ahead of the guns.
     this.arcGeo = new T.BufferGeometry();
     this.arcPos = new Float32Array(26 * 3);
@@ -907,8 +1318,10 @@ export class Sea3D {
     this.scene.add(this.rain);
     this.particles = new Particles(this.scene);
     this.smoke = new Smoke(this.scene);
+    this.explosions = new Explosions(this.scene);
     this.shipMeshes = new Map();
     this.wakes = new Map();
+    this.bowFoams = new Map();
     this.t = 0;
   }
 
@@ -918,6 +1331,18 @@ export class Sea3D {
     this.camera.updateProjectionMatrix();
   }
 
+  // Project a world point to screen pixels with the renderer's own
+  // camera (one frame stale at worst — the HUD rides on it smoothly).
+  // Returns null when the point is behind the camera.
+  project(x, y, z) {
+    const v = new T.Vector3(x, y, z).project(this.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    return {
+      x: (v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+
   meshFor(ship) {
     let m = this.shipMeshes.get(ship.id);
     if (!m) {
@@ -925,15 +1350,33 @@ export class Sea3D {
       this.scene.add(m);
       this.shipMeshes.set(ship.id, m);
       this.wakes.set(ship.id, new Wake(this.scene));
+      this.bowFoams.set(ship.id, new BowFoam(this.scene));
     }
     return m;
   }
 
   spawnEffect(e, game) {
-    if (e.kind === 'splash') this.particles.burst(e.x, 3, e.z, 16, 0xeaf6f6, 7, 13, 26);
+    if (e.kind === 'splash') {
+      this.particles.burst(e.x, 3, e.z, 16, 0xeaf6f6, 7, 13, 26);
+      // The ring-and-oval splash: a pale-gold ring swelling outward
+      // over a darkening oval, with the spray the particles carry —
+      // about a second of life, for every shot that finds the water.
+      const s = this.splashes[this.splashCursor];
+      this.splashCursor = (this.splashCursor + 1) % this.splashes.length;
+      s.age = 0;
+      s.ring.position.set(e.x, 0.22, e.z);
+      s.oval.position.set(e.x, 0.14, e.z);
+      s.ring.visible = s.oval.visible = true;
+    }
     if (e.kind === 'hit') {
+      const y = e.y ?? 6;
       this.particles.burst(e.x, 6, e.z, 13, e.part === 'hull' ? 0x9a6a38 : 0xf0e6c8, 8, 9, 20);
       this.particles.burst(e.x, 5, e.z, 6, 0x5a5a5a, 4, 6, 4);
+      // The blow itself: a fireball at the strike, a spray of sparks
+      // with weight to them, sized by the damage the ball did.
+      this.explosions.boom(e.x, y, e.z, clamp(0.7 + (e.dmg || 10) * 0.045, 0.85, 1.55));
+      this.particles.burst(e.x, y, e.z, 15, 0xffa63d, 16, 11, 30);
+      this.particles.burst(e.x, y, e.z, 7, 0xffd76a, 10, 8, 26);
     }
     if (e.kind === 'broadside') {
       this.particles.burst(e.x, 5, e.z, 10, 0xffe9b0, 6, 3, 2);
@@ -1020,13 +1463,19 @@ export class Sea3D {
     }
     fp.needsUpdate = true;
     const wake = this.wakes.get(ship.id);
+    // The bow wears its foam whenever she moves: a ribbon at the
+    // waterline, and spray thrown off both shoulders as she drives.
+    this.bowFoams.get(ship.id).update(ship, len, beam, t);
     if (ship.speedKn > 1.5 && !ship.sunk) {
       wake.push(ship.x - Math.sin(ship.heading) * 14, ship.z - Math.cos(ship.heading) * 14, ship.heading, 3.4);
-      // Bow spray when she is driving hard.
-      if (ship.speedKn > 6.5 && Math.random() < 0.4) {
-        this.particles.burst(
-          ship.x + Math.sin(ship.heading) * 16, 2.5, ship.z + Math.cos(ship.heading) * 16,
-          3, 0xeaf6f6, 4, 6, 20);
+      // Bow spray when she is driving: off the waterline, both sides.
+      if (ship.speedKn > 4.5 && Math.random() < 0.35) {
+        for (const sgn of [1, -1]) {
+          this.particles.burst(
+            ship.x + sx * len * 0.44 + cz * beam * 0.55 * sgn, 2.2,
+            ship.z + cz * len * 0.44 - sx * beam * 0.55 * sgn,
+            2, 0xeaf6f6, 3.5, 5.5, 20);
+        }
       }
     }
     if (ship.burning > 0 && Math.random() < 0.3) {
@@ -1035,26 +1484,45 @@ export class Sea3D {
     return m;
   }
 
-  // The dashed arc the gunners lay on the water toward the target.
+  // The dashed arc the gunners lay on the water toward the target —
+  // gold while chain shot is in the guns — with its shadow drawn on
+  // the water under it: dark dots along the ground track, converging
+  // on the fall point, where the red target pill rides.
   drawArc(game, target) {
-    if (!target) { this.arc.visible = false; return; }
+    if (!target) { this.arc.visible = false; this.shadowDots.visible = false; this.targetMarker.visible = false; return; }
     const p = game.player;
     const d = Math.hypot(target.x - p.x, target.z - p.z);
-    if (d > 780) { this.arc.visible = false; return; }
+    if (d > 780) { this.arc.visible = false; this.shadowDots.visible = false; this.targetMarker.visible = false; return; }
     this.arc.visible = true;
+    this.arc.material.color.setHex((game.shotIdx || 0) === 1 ? 0xffd777 : 0xffe9a8);
     const flight = clamp(d / 300, 0.5, 2.4);
     const tx = target.x + Math.sin(target.heading) * target.speedKn * 2.35 * 0.55;
     const tz = target.z + Math.cos(target.heading) * target.speedKn * 2.35 * 0.55;
+    const m4 = new T.Matrix4();
     for (let i = 0; i < 26; i++) {
       const f = i / 25;
+      const ax = lerp(p.x, tx, f), az = lerp(p.z, tz, f);
       this.arcPos.set([
-        lerp(p.x, tx, f),
+        ax,
         7 + 30 * flight * 0.5 * f - 30 * flight * flight * f * f + 2,
-        lerp(p.z, tz, f),
+        az,
       ], i * 3);
+      // The shadow dot: same x/z, laid on the water, growing a shade
+      // as the arc nears its fall so the eye lands where she will.
+      const ds = 0.7 + f * 0.7;
+      m4.makeScale(ds, 1, ds);
+      m4.setPosition(ax, 0.07, az);
+      this.shadowDots.setMatrixAt(i, m4);
     }
     this.arcGeo.attributes.position.needsUpdate = true;
     this.arc.computeLineDistances();
+    this.shadowDots.instanceMatrix.needsUpdate = true;
+    this.shadowDots.visible = true;
+    // The target pill at the fall point, breathing gently.
+    const pulse = 1 + Math.sin(this.t * 5) * 0.07;
+    this.targetMarker.scale.set(pulse, 1, pulse);
+    this.targetMarker.position.set(tx, 0.35, tz);
+    this.targetMarker.visible = true;
   }
 
   render(game, camPos, camLook) {
@@ -1157,26 +1625,62 @@ export class Sea3D {
         this.shipMeshes.delete(id); this.wakes.delete(id);
       }
     }
-    let bi = 0, fi = 0;
+    // Shot in flight, each kind in its own grammar (see the pools):
+    // chain shot flies as a chain of gold rings face-on to its path
+    // and tumbling, bar shot tumbles end over end, the clusters spin.
+    const used = new Map();
     this.frameNo = (this.frameNo || 0) + 1;
+    let ballNo = 0;
     for (const b of game.balls) {
-      const isFire = b.shotIdx === 3 || b.shotIdx === 6; // fire pots and heated shot glow
-      const mesh = isFire ? this.fireMeshes[fi++] : this.ballMeshes[bi++];
-      if (!mesh) break;
+      const pool = this.shotPools[b.shotIdx] || this.roundMeshes;
+      const idx = used.get(pool) || 0;
+      used.set(pool, idx + 1);
+      const mesh = pool[idx];
+      if (!mesh) continue;
       mesh.visible = b.t >= 0;
-      mesh.position.set(b.px ?? b.x, b.py ?? 7, b.pz ?? b.z);
-      // A thread of smoke along the shot's path, and the dotted arc
-      // of the trajectory itself, hung in the air behind the ball.
+      const bx = b.px ?? b.x, by = b.py ?? 7, bz = b.pz ?? b.z;
+      mesh.position.set(bx, by, bz);
       if (b.t >= 0) {
-        if (this.frameNo % 2 === 0) this.trail.drop(b.px ?? b.x, b.py ?? 7, b.pz ?? b.z);
+        if (b.shotIdx === 1) {
+          // Rings face along the velocity, spinning as chain shot does.
+          mesh.lookAt(bx + b.vx, by + (b.vy - 60 * b.t), bz + b.vz);
+          mesh.rotateZ(this.t * 9 + ballNo * 1.7);
+        } else if (b.shotIdx === 4) {
+          mesh.rotation.set(this.t * 7 + ballNo, this.t * 5.3, ballNo * 2.1);
+        } else if (b.shotIdx === 2 || b.shotIdx === 5) {
+          mesh.rotation.set(ballNo * 1.3, this.t * 3 + ballNo, 0);
+        }
+        // The dotted arc hung behind the ball, in the shot's colour:
+        // gold for chain, ember for fire, pale iron for the rest.
+        if (this.frameNo % 2 === 0) {
+          if (b.shotIdx === 1) this.trail.drop(bx, by, bz, 1, 0.8, 0.3);
+          else if (b.shotIdx === 3 || b.shotIdx === 6) this.trail.drop(bx, by, bz, 1, 0.5, 0.18);
+          else this.trail.drop(bx, by, bz, 0.82, 0.86, 0.88);
+        }
         if (Math.random() < 0.3) {
-          this.particles.burst(b.px ?? b.x, (b.py ?? 7) + 0.4, b.pz ?? b.z, 1, 0xb9bcba, 0.3, 0.2, 1);
+          this.particles.burst(bx, by + 0.4, bz, 1, 0xb9bcba, 0.3, 0.2, 1);
         }
       }
+      ballNo++;
     }
-    for (; bi < this.ballMeshes.length; bi++) this.ballMeshes[bi].visible = false;
-    for (; fi < this.fireMeshes.length; fi++) this.fireMeshes[fi].visible = false;
+    for (const pool of new Set(this.shotPools)) {
+      const n = used.get(pool) || 0;
+      for (let j = n; j < pool.length; j++) pool[j].visible = false;
+    }
     this.trail.step(1 / 60);
+    // Splashes live about a second: the gold ring swells and thins,
+    // the dark oval spreads slower under it and lingers a breath.
+    for (const s of this.splashes) {
+      if (s.age > 1.15) { s.ring.visible = s.oval.visible = false; continue; }
+      s.age += 1 / 60;
+      const f = clamp(s.age / 1.0, 0, 1);
+      const rs = 2 + f * 15;
+      s.ring.scale.set(rs, 1, rs);
+      s.ring.material.opacity = 0.85 * (1 - f);
+      const os = 2 + f * 9;
+      s.oval.scale.set(os, 1, os);
+      s.oval.material.opacity = 0.34 * (1 - f * f);
+    }
     // Boarding crowds mass on the two locked decks, and thin as the
     // rounds are lost.
     const inBoard = game.mode === 'board' && game.board;
@@ -1193,6 +1697,7 @@ export class Sea3D {
     }
     this.particles.step(1 / 60);
     this.smoke.step(1 / 60, game.wind.dir, game.wind.kn);
+    this.explosions.step(1 / 60);
     // Rain closes in with the monsoon.
     this.rain.material.opacity = clamp((game.stormFrac - 0.5) * 1.6, 0, 0.75);
     if (this.rain.material.opacity > 0) {
