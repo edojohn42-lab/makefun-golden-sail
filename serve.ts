@@ -1,7 +1,6 @@
-// GOLDEN SAIL — serve.ts
-// The whole job of this file is hospitality: serve game/ on localhost
-// so a desktop browser can sail the gold run. Run `node serve.ts`,
-// then open http://localhost:8080.
+// GILTWAKE — serve.ts
+// One job: serve game/ on localhost so a desktop browser can play it.
+// Run `node serve.ts`, then open http://localhost:8080.
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -29,9 +28,9 @@ const server = createServer(async (req, res) => {
     return;
   }
   try {
-    const data = await readFile(path);
+    const body = await readFile(path);
     res.writeHead(200, { 'Content-Type': MIME[extname(path)] ?? 'application/octet-stream' });
-    res.end(data);
+    res.end(body);
   } catch {
     res.writeHead(404);
     res.end('not found');
@@ -39,5 +38,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(8080, () => {
-  console.log('Golden Sail at http://localhost:8080');
+  console.log('GILTWAKE at http://localhost:8080');
 });

@@ -1,9 +1,9 @@
-// GOLDEN SAIL — main.ts (the entrypoint)
+// GILTWAKE — main.ts (the entrypoint)
 // The whole job of this file is delivery: gather the game and its four
 // portraits into the output directory and seal them with a dossier built
 // by the vendored make.fun library, inside the caps the scorer enforces.
 // Node 22, standard library only. Away from the grader, point
-// MAKEFUN_OUTPUT_DIR at a scratch folder to rehearse the delivery:
+// MAKEFUN_OUTPUT_DIR at a scratch directory:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -14,7 +14,6 @@ import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-g
 const here = fileURLToPath(new URL('.', import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The game travels whole; the portraits travel beside it.
 mkdirSync(outDir, { recursive: true });
 cpSync(join(here, 'game'), join(outDir, 'game'), { recursive: true });
 mkdirSync(join(outDir, 'screenshots'), { recursive: true });
@@ -22,8 +21,8 @@ if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 }
 
-// The caps mirror the gate: text at 160 KiB, 4 screenshots at 256 KiB,
-// the game tree at 993 files and 48 MiB.
+// The caps mirror the gate: dossier text at 160 KiB, four screenshots at
+// 256 KiB each, the game tree at 993 files and 48 MiB in all.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },

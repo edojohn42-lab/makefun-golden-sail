@@ -1,62 +1,68 @@
-# GOLDEN SAIL — Banda 1667
+# GILTWAKE — a privateer's ledger in ten seas, in true 3D
 
 [![make.fun · best-pirate-game-20261130-1000](https://make.fun/badge/best-pirate-game-20261130-1000.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
 [![rank](https://make.fun/badge/best-pirate-game-20261130-1000/edojohn42-lab/makefun-golden-sail/rank.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
 [![reward](https://make.fun/badge/best-pirate-game-20261130-1000/edojohn42-lab/makefun-golden-sail/reward.svg)](https://make.fun/bounty/best-pirate-game-20261130-1000?utm_source=github&utm_medium=readme&utm_campaign=best-pirate-game-20261130-1000)
 
-A 2D canvas sailing game built for the make.fun "Make the best pirate
-game" bounty. The Banda Sea, anno 1667: a brig laden with gold, a storm
-on her heels, and three legs of hostile water between her and home.
+A pirate game for make.fun's *Make the best pirate game* bounty
+(`best-pirate-game-20261130-1000`), built fresh for this competition.
 
-## The game
+You are a privateer with a letter of marque, a brigantine, 300 doubloons
+and one storm season — 600 seconds — to make your fortune across ten
+seas before the monsoon breaks. Sail a real 3D ocean (Three.js, vendored
+under `game/vendor/`), work the wind through every point of sail, trade
+fifteen goods between thirty ports, fulfil letters of marque against
+named ships, cross broadsides with fourteen named captains and seven
+sea lords — each sailing under his own signature sky — board prizes
+in three rounds of orders, dispose of every prize four ways, keep
+your standings with the Reach's four powers, find twelve buried
+treasures the surveyor's way, by compass bearings crossed from
+charted isles, and fit twenty refits and six officers — while your
+wake inks the chart behind you.
 
-Your brig leaves the south-west roads laden with **40 bars of gold** —
-and Banda Neira lies three legs to the north-east. A storm is coming
-behind you: six minutes of sky, counted down on the clock
-at the top of the screen. The nearer the storm, the richer every point
-(Calm ×1, Fresh ×2, Rolling ×4, On the rail ×8) — if it catches you,
-the run is over.
+## The systems, as the HUD counts them
 
-- **Sailing that bites:** the wind veers without asking; your point of
-  sail decides your speed, the no-go wedge is drawn in red on the wind
-  dial, and a clean tack through the wind's eye pays +300 × the storm
-  multiplier. Press too much sail and she heels — heel is driven by
-  sail, wind and the weight of the gold itself, and past the line the
-  cargo starts going over the side.
-- **A crew of 24, three stations:** hands on the sheets make her handy,
-  hands on the guns halve the reload, hands on the pumps keep her
-  afloat and patch the hull. You can never man all three at once.
-- **Broadsides by the arc:** port and starboard firing cones are drawn
-  on the water — *PORT ARC · READY*. Lanun Raiders and a VOC Galley
-  hunt you between the islands (Nutmeg Isle, Clove Rock, Kraken Rock
-  and their neighbours — this chart's own names). Sink them, or pay
-  them off: bribery costs 7 bars, extra cannon cost 5, and jettisoning
-  2 bars makes her lighter and quicker on her heel.
-- **Reefs and roadsteads:** strike a reef and the hull opens — water in
-  the bilge, pumps racing. Two trade posts divide the run; each offers
-  one of three refits (New Cannons, Extra Sail, Patch & Pump) priced
-  not in gold but in **seconds of storm clock**.
-- **Six orders, six kinds of challenge:** the ship's orders panel tags
-  each mission by its kind — VOYAGE (reach Banda Neira), CARGO (deliver
-  30+ bars intact), COMBAT (sink 5 ships), PARLEY (bribe 1 enemy into
-  retreat), SAILING (make 10 clean tacks), TRADE (call at both trade
-  posts) — each with a live counter, and the final grade is counted
-  from the orders you met. Daeng Mappa the helmsman calls the weather
-  and the danger, and the results board draws the voyage log — speed
-  and heel across the whole passage, with every sinking, grounding,
-  dock and wind shift pinned to the line.
+- **14 ship classes**, from Pinnace to Sovereign of the Seas — take a bigger hull by boarding her
+- **7 shot types** — round, chain, grape, fire pot, bar, canister and heated shot, each striking differently
+- **10 seas, 30 ports, 150 named charted isles, 15 goods** with prices that differ at every factors' office
+- **84 letters of marque** with named targets and deadlines in days
+- **14 named captains, 7 sea lords** — every sea lord under his own sky: the Green Gale, the Gilt Haze, the Blood Dusk, the Storm Wrack, the Ashen Glare, the Pearl Calm, the Ember Dark
+- **Boarding actions in orders**: a point-blank raking before the grapples, then three rounds of countering orders — storm the sterncastle, hold the main deck, sever the shrouds — with the crews massed on both decks and every round written into the log
+- **A prize screen for every capture**: her plunder manifest by the ton and its worth, four ways to dispose of her — plunder her, take her, sink her, or sail her in consort, and a consort fights beside you
+- **4 factions with standings** — the Larkspur Factors, the Reach Company, the Free Anchorages, the Admiralty Court — warmed and cooled by everything you sink, take, free and fulfil, read hostile to friendly
+- **A notoriety ladder of 8 ranks** with the points to the next rung counted, a gunnery ledger (broadsides, hits, longest hit in yards) and the feats in a row of seals
+- **The great chart (C)**: all ten seas on one sheet — named ports, wanted captains pinned with their bounties, wind arrows with their knots, the letter's mark with her bearing, and every sea's character with its teeth in the sailing: shoal water, fog banks, reef teeth, tide races, squall lines, ash on the wind, the great calm, the long guns
+- **The Rolling Broadside** — the gunnery cycle is animated, not read off a dial: the hull heels and pitches on real sampled waves, the roll gauge's needle sweeps with her, the broadside leaves in flash and dotted arc, and the firing hull kicks with the recoil
+- **12 treasure charts, dug by bearings**: take a compass bearing from each of two charted landmark isles, cross the lines on the chart, and dig where the fix is inked
+- **20 refits, 6 officers, 20 feats, 8 ranks**, a day-and-bells clock, and a storm clock
+- Crew stations (sails / guns / repair), per-side gun readiness, the roll
+  of the hull timed for the up-roll, cargo that costs speed, victuals that run out
 
-## Controls
+## Play
 
-- **A / D** helm — **W / S** sail — **Q / E** fire port / starboard
-- **G** jettison 2 gold — **C** buy a cannon (−5 gold) — **B** bribe (−7 gold)
-- **1 / 2 / 3** choose a refit at a trade post — **R** sail again
-- The crew steppers, decision buttons and sail slider also answer the mouse.
+`node serve.ts`, then open http://localhost:8080 — or open `game/`
+behind any static server. W/S canvas, A/D helm, mouse drags the camera,
+SPACE fires a broadside, G changes shot, 1/2/3 move crew between
+stations, F changes the sail plan, E makes port, B boards, T takes a
+bearing at a charted isle, X digs where the bearings cross, L lets a
+beaten ship go, C opens the great chart. In a boarding, 1/2/3 give the
+order; over a prize, ENTER plunders, T takes, K sinks, O consorts.
 
-## Play it
+## Layout
 
-```
-node serve.ts   # then open http://localhost:8080
-```
+- `main.ts` — the entrypoint: copies `game/` and `screenshots/` out and seals the dossier
+- `game/index.html` — the page and the paper HUD
+- `game/src/world.mjs` — the manifest: seas, ports, isles, goods, captains, sea lords and their skies, refits, officers, feats
+- `game/src/wind.mjs` — weather and the points of sail
+- `game/src/state.mjs` — a run's state and the sails it spawns
+- `game/src/sailing.mjs` — how a hull moves
+- `game/src/combat.mjs` — broadsides, damage, enemy helms, boarding
+- `game/src/economy.mjs` — trade, refits, officers, letters, treasure by bearings, feats
+- `game/src/game.mjs` — the tick that binds them
+- `game/src/render3d.mjs` — the Three.js sea, ships, shot, weather and the sea lords' skies
+- `game/src/hud.mjs` — chart, compass, panels, port office, results
+- `game/src/audio.mjs` — procedural WebAudio sound, no audio files
+- `game/vendor/three.min.js` — Three.js r128, vendored (MIT, © Three.js Authors)
+- `vendor/makefun-game.ts` — the kit's dossier library, unchanged
 
-An original game: its own names, art, sounds and words. No borrowed IP.
+MIT licensed; see LICENSE.
